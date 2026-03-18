@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum PredictionType {
+  YES_NO
+  MULTIPLE_CHOICE
+  NUMERIC
+  RANKING
+}
+
+enum PredictionStatus {
+  OPEN
+  CLOSED
+  RESOLVED
+  PENDING_APPROVAL
+}
+
+enum NotificationType {
+  NEW_PREDICTION
+  CLOSING_SOON
+  RESULT
+}
+
+enum AuditActorType {
+  USER
+  ADMIN
+  AI_AGENT
+  SYSTEM
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String
+  role               Role     @default(USER)
+  participationPoints Int     @default(100)
+  scorePoints        Int      @default(0)
+  accuracyCorrect    Int      @default(0)
+  accuracyTotal      Int      @default(0)
+  notificationPrefs  Json     @default("{\"new\": true, \"closingSoon\": true, \"result\": true}")
+  createdAt          DateTime @default(now())
+
+  entries       Entry[]
+  comments      Comment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  activityLogs  ActivityLog[]
+  predictions   Prediction[]
+}
+
+model Category {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  createdAt   DateTime     @default(now())
+  predictions Prediction[]
+}
+
+model Prediction {
+  id            String           @id @default(cuid())
+  title         String
+  description   String           @default("")
+  type          PredictionType
+  options       Json             @default("[]")
+  numericConfig Json?
+  scoringRule   Json             @default("{\"type\": \"exact\", \"correctMultiplier\": 2}")
+  bonusPoints   Int?
+  deadline      DateTime
+  status        PredictionStatus @default(OPEN)
+  outcome       Json?
+  categoryId    String
+  createdById   String
+  createdByAgent Boolean         @default(false)
+  totalStaked   Int              @default(0)
+  createdAt     DateTime         @default(now())
+  closedAt      DateTime?
+  resolvedAt    DateTime?
+
+  category      Category       @relation(fields: [categoryId], references: [id])
+  createdBy     User           @relation(fields: [createdById], references: [id])
+  entries       Entry[]
+  comments      Comment[]
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+  auditLogs     AuditLog[]
+}
+
+model Entry {
+  id           String     @id @default(cuid())
+  userId       String
+  predictionId String
+  answer       Json
+  stake        Int
+  scoreAwarded Int?
+  submittedAt  DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user         User       @relation(fields: [userId], references: [id])
+  prediction   Prediction @relation(fields: [predictionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, predictionId])
+}
+
+model Comment {
+  id           String     @id @default(cuid())
+  userId       String
+  predictionId String
+  body         String
+  removed      Boolean    @default(false)
+  removedById  String?
+  createdAt    DateTime   @default(now())
+
+  user         User       @relation(fields: [userId], references: [id])
+  prediction   Prediction @relation(fields: [predictionId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id           String           @id @default(cuid())
+  userId       String
+  type         NotificationType
+  predictionId String?
+  read         Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  user         User             @relation(fields: [userId], references: [id])
+  prediction   Prediction?      @relation(fields: [predictionId], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id           String         @id @default(cuid())
+  actorId      String?
+  actorType    AuditActorType @default(USER)
+  action       String
+  targetType   String
+  targetId     String?
+  metadata     Json?
+  predictionId String?
+  createdAt    DateTime       @default(now())
+
+  actor        User?          @relation(fields: [actorId], references: [id])
+  prediction   Prediction?    @relation(fields: [predictionId], references: [id], onDelete: SetNull)
+}
+
+model ActivityLog {
+  id           String     @id @default(cuid())
+  userId       String
+  action       String
+  predictionId String?
+  metadata     Json?
+  createdAt    DateTime   @default(now())
+
+  user         User       @relation(fields: [userId], references: [id])
+  prediction   Prediction? @relation(fields: [predictionId], references: [id], onDelete: SetNull)
+}
+
+model WeeklyReset {
+  id          String   @id @default(cuid())
+  executedAt  DateTime @default(now())
+  weekKey     String   @unique
+}
+
+model AppSetting {
+  key   String @id
+  value String
+}
